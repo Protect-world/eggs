@@ -1,0 +1,17 @@
+# 运行时数据：SQLite 数据库与日志（首次运行自动生成）
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 本地工具的工作区文件
+.workbuddy/
+.vscode/
+.idea/
+
+# 系统文件
+Thumbs.db
+Desktop.ini

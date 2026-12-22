@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>鸡蛋监控 · 本地面板</title>
+<style>
+:root{--paper:#f5f1e8;--card:#fffdf8;--hover:#faf5ea;--line:#e7e0d3;--line-2:#d8cfbf;
+--ink:#1f1b16;--ink-2:#4b443a;--muted:#8b8275;
+--accent:#d4570c;--accent-2:#b8470a;--accent-ink:#fff;--accent-soft:#fbe9dc;
+--ok:#1c7a4c;--ok-bg:#e2f3e8;--bad:#b3261e;--bad-bg:#fde7e4;--warn:#96560a;--warn-bg:#fcf0d9;
+--info:#1e4fbf;--info-bg:#e7edfc;--none:#6b655c;--none-bg:#eee9df;
+--console:#1b1712;--console-ink:#e8e0d2;--console-muted:#8d8376;
+--shadow:0 1px 2px rgba(70,45,10,.05),0 10px 30px -18px rgba(70,45,10,.25);--r:12px;
+--sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",-apple-system,"Segoe UI",sans-serif;
+--serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif;
+--mono:"JetBrains Mono","Cascadia Mono","Consolas","SFMono-Regular",monospace}
+@media (prefers-color-scheme: dark){:root{--paper:#16130f;--card:#1f1b16;--hover:#272219;--line:#2f2922;--line-2:#3d352c;
+--ink:#ece5d8;--ink-2:#cfc5b4;--muted:#9b9184;--accent:#f08a3c;--accent-2:#ffa25c;--accent-ink:#1b1006;--accent-soft:#3a2413;
+--ok:#62d49c;--ok-bg:#17302a;--bad:#ff8f85;--bad-bg:#3b1d1a;--warn:#f4c76d;--warn-bg:#3a2e15;
+--info:#93b1ff;--info-bg:#1c2642;--none:#a79d8f;--none-bg:#2b2620;--console:#0f0d0a;--console-ink:#e2dacb;--console-muted:#7f766a;--shadow:none}}
+*{box-sizing:border-box}
+html{background:var(--paper)}
+body{margin:0;color:var(--ink);font:14px/1.55 var(--sans);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum"}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5;mix-blend-mode:multiply;
+background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .28 0 0 0 .07 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>")}
+@media (prefers-color-scheme: dark){body::before{opacity:.3;mix-blend-mode:soft-light}}
+.wrap{position:relative;z-index:1;max-width:1440px;margin:0 auto;padding:0 24px 40px}
+header{display:grid;grid-template-columns:auto 1fr auto;gap:14px 24px;align-items:center;padding:18px 0 14px;border-bottom:1px solid var(--line-2)}
+.brand{display:flex;align-items:center;gap:12px}
+.mark{width:30px;height:38px;flex:none;position:relative;border-radius:50%/58% 58% 42% 42%;background:linear-gradient(165deg,#fffaf0,#f1d59f);box-shadow:inset -3px -5px 8px rgba(120,80,20,.12),0 2px 6px rgba(60,40,10,.15)}
+.mark::after{content:"";position:absolute;left:50%;top:60%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+h1{font:600 22px/1.1 var(--serif);margin:0;letter-spacing:.02em}
+.tagline{margin:3px 0 0;font-size:11px;color:var(--muted);letter-spacing:.12em}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border-radius:999px;font-size:12px;line-height:18px;background:var(--card);border:1px solid var(--line);color:var(--ink-2);white-space:nowrap}
+.chip i{width:7px;height:7px;flex:none;border-radius:50%;background:var(--muted)}
+.chip em{font-style:normal;color:var(--muted)}
+.chip.ok i{background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
+.chip.bad i{background:var(--bad);box-shadow:0 0 0 3px var(--bad-bg)}
+.chip.cool i{background:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)}
+.actions{display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#status{font-size:12px;color:var(--muted);margin-right:4px;white-space:nowrap}
+#status b{color:var(--ink);font-weight:600}
+#status .sep{display:inline-block;width:1px;height:11px;margin:0 8px;vertical-align:-1px;background:var(--line-2)}
+#status .live{color:var(--accent)}
+.btn{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:13px;padding:6px 14px;border-radius:8px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);cursor:pointer;transition:transform .12s ease,background .15s ease,border-color .15s ease}
+.btn:hover{border-color:var(--muted)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;box-shadow:0 6px 16px -8px rgba(212,87,12,.6)}
+.btn.primary:hover{background:var(--accent-2);border-color:var(--accent-2)}
+.btn:disabled{opacity:.55;cursor:default;transform:none}
+.btn.busy svg{display:none}
+.btn.busy::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite}
+.btn.link{border:0;background:none;padding:0 4px;color:var(--accent);font-size:12px}
+.btn.link:hover{border:0;text-decoration:underline}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toolbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;padding:16px 0 12px}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:11px;color:var(--muted);letter-spacing:.08em}
+select,input[type=search]{font:inherit;font-size:13px;height:34px;padding:0 10px;border:1px solid var(--line-2);border-radius:8px;background:var(--card);color:var(--ink);outline:none;transition:border-color .15s ease,box-shadow .15s ease}
+select{appearance:none;-webkit-appearance:none;padding-right:28px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path d='M2.5 4.5l3.5 3.5 3.5-3.5' fill='none' stroke='%238b8275' stroke-width='1.5' stroke-linecap='round'/></svg>");background-repeat:no-repeat;background-position:right 10px center}
+select:focus,input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.search{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border:1px solid var(--line-2);border-radius:8px;background:var(--card);flex:1 1 260px;max-width:420px;transition:border-color .15s ease,box-shadow .15s ease}
+.search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.search svg{flex:none;color:var(--muted)}
+.search input{flex:1;min-width:0;height:auto;padding:0;border:0;background:none;box-shadow:none}
+.search input:focus{border:0;box-shadow:none}
+#count{font-size:12px;color:var(--muted);margin-left:auto;align-self:center}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:auto;max-height:calc(100vh - 250px)}
+table{width:100%;min-width:980px;border-collapse:separate;border-spacing:0}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{position:sticky;top:0;z-index:2;padding:10px 14px 8px;background:var(--card);font-size:11px;font-weight:500;color:var(--muted);letter-spacing:.1em;box-shadow:0 1px 0 var(--line-2)}
+tbody tr{animation:rise .4s ease both;animation-delay:calc(var(--i,0) * 18ms)}
+tbody tr:hover{background:var(--hover)}
+tbody tr:last-child td{border-bottom:0}
+td.platform{font-weight:600;white-space:nowrap}
+td.title{min-width:300px}
+td.title a{color:var(--ink);font-weight:600;text-decoration:none;border-bottom:1px solid transparent}
+td.title a:hover{color:var(--accent);border-bottom-color:currentColor}
+.benefit{font-size:13px;color:var(--ink-2);margin-top:3px;max-width:560px}
+.benefit.muted{font-size:12px;color:var(--muted)}
+.muted{color:var(--muted)}
+td.src{font:12px var(--mono);color:var(--muted);white-space:nowrap}
+td.num{white-space:nowrap;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;line-height:18px;background:var(--none-bg);color:var(--none);white-space:nowrap}
+.tag.active{background:var(--ok-bg);color:var(--ok)}
+.tag.expired{color:var(--muted)}
+.tag.dismissed{background:var(--info-bg);color:var(--info)}
+.tag.kind{background:var(--info-bg);color:var(--info)}
+.tag.kind[data-kind="中转站"]{background:var(--warn-bg);color:var(--warn)}
+.tag.kind[data-kind="共享 Key"]{background:var(--bad-bg);color:var(--bad)}
+.tag.kind[data-kind="未标注"]{background:var(--none-bg);color:var(--none)}
+.sub{font-size:11px;color:var(--muted);margin-top:3px;white-space:nowrap}
+td.act{white-space:nowrap;text-align:right}
+.empty{padding:56px 20px;text-align:center;color:var(--muted)}
+.empty svg{display:block;margin:0 auto 10px;opacity:.55}
+.console{margin-top:22px;border-radius:var(--r);overflow:hidden;background:var(--console);box-shadow:var(--shadow)}
+.console-head{display:flex;align-items:center;gap:10px;padding:8px 14px;font-size:11px;letter-spacing:.12em;color:var(--console-muted);background:rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.08)}
+.console-head .dots{display:flex;gap:5px}
+.console-head .dots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.14)}
+.console-head .dots i:first-child{background:var(--accent)}
+.console-head .btn.link{margin-left:auto;color:#f0b27a}
+pre{margin:0;padding:12px 14px;color:var(--console-ink);font:12px/1.55 var(--mono);max-height:320px;overflow:auto;white-space:pre-wrap}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+header,.toolbar,.sheet,.console{animation:rise .5s ease both}
+.toolbar{animation-delay:.06s}.sheet{animation-delay:.12s}.console{animation-delay:.18s}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:900px){
+.wrap{padding:0 14px 32px}
+header{grid-template-columns:1fr;gap:12px}
+.chips,.actions{justify-content:flex-start}
+#count{margin-left:0}
+.sheet{max-height:none}
+table{min-width:0}
+thead{display:none}
+tbody,tr,td{display:block;width:auto}
+tbody tr{padding:12px 14px;border-bottom:1px solid var(--line);animation:none}
+tbody tr:last-child{border-bottom:0}
+td{display:grid;grid-template-columns:56px 1fr;gap:8px;padding:2px 0;border:0}
+td[data-label]::before{content:attr(data-label);padding-top:2px;font-size:11px;color:var(--muted);letter-spacing:.08em}
+td[data-label]>*{justify-self:start}
+td.platform,td.title,td.act{display:block}
+td.platform{font-size:12px;color:var(--muted);margin-bottom:2px}
+td.title{min-width:0;margin-bottom:6px}
+td.act{margin-top:8px;text-align:left}
+}
+</style></head><body>
+<div class="wrap">
+<header>
+  <div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>鸡蛋监控</h1><p class="tagline">免费 AI 额度 · 本地面板</p></div></div>
+  <div id="chips" class="chips"><span class="chip">加载中…</span></div>
+  <div class="actions">
+    <span id="status"></span>
+    <button id="refresh" class="btn" title="重新读取面板数据"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>刷新</button>
+    <button id="run" class="btn primary"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 2l7 4-7 4V2z" fill="currentColor"/></svg>立即巡检</button>
+  </div>
+</header>
+<div class="toolbar">
+  <div class="field"><label for="state">状态</label><select id="state"><option value="active">生效中</option><option value="expired">已失效</option><option value="dismissed">已处理</option><option value="all">全部</option></select></div>
+  <div class="field"><label for="source">来源</label><select id="source"><option value="">全部来源</option></select></div>
+  <div class="field"><label for="kind">类型</label><select id="kind"><option value="">全部类型</option>__KIND_OPTIONS__</select></div>
+  <label class="search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="q" type="search" placeholder="搜索标题 / 平台 / 内容…"></label>
+  <span id="count"></span>
+</div>
+<main>
+  <div class="sheet"><table><thead><tr><th>平台</th><th>标题 / 内容</th><th>类型</th><th>可信度</th><th>截止</th><th>来源</th><th>状态</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  <div id="empty" class="empty" hidden><svg width="44" height="56" viewBox="0 0 44 56" fill="none"><path d="M22 3C12 3 5 19 5 32a17 17 0 0 0 34 0C39 19 32 3 22 3Z" stroke="currentColor" stroke-width="1.5"/><circle cx="22" cy="33" r="6" fill="currentColor" opacity=".35"/></svg>没有符合条件的条目</div></div>
+  <div class="console">
+    <div class="console-head"><span class="dots"><i></i><i></i><i></i></span>运行日志<button class="btn link" id="logs-refresh">刷新</button></div>
+    <pre id="logs">（暂无日志；常驻模式 run 下才有 monitor.log）</pre>
+  </div>
+</main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STATE = {active:'生效中', expired:'已失效', dismissed:'已处理'};
+async function api(path){ const r = await fetch(path); const j = await r.json(); if(!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }
+function fmt(iso){ if(!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('zh-CN',{hour12:false}); }
+function ago(ts){ const s = Math.floor(Date.now()/1000 - ts); if(s < 60) return s + ' 秒前'; if(s < 3600) return Math.floor(s/60) + ' 分钟前'; return Math.floor(s/3600) + ' 小时前'; }
+
+async function loadHealth(){
+  const h = await api('/api/health');
+  const chips = Object.entries(h.sources).map(([n, s]) => {
+    const cls = s.fails ? (s.cooldown_seconds ? 'cool' : 'bad') : 'ok';
+    let tip;
+    if(s.fails){ tip = s.cooldown_seconds ? '冷却 ' + Math.ceil(s.cooldown_seconds/60) + ' 分钟' : '连续失败 ' + s.fails + ' 次'; }
+    else if(s.last_ok){ tip = ago(s.last_ok) + ' · ' + s.last_count + ' 条'; }
+    else { tip = '本轮尚未抓取'; }
+    return '<span class="chip ' + cls + '" title="' + esc(s.last_error) + '"><i></i>' + esc(n) + '<em>' + esc(tip) + '</em></span>';
+  });
+  $('chips').innerHTML = chips.join('') || '<span class="chip">尚未巡检，暂无信源状态</span>';
+  const sel = $('source'), cur = sel.value;
+  sel.innerHTML = '<option value="">全部来源</option>' + Object.keys(h.sources).map(n => '<option>' + esc(n) + '</option>').join('');
+  sel.value = cur;
+  const c = h.counts || {};
+  $('status').innerHTML = '上次巡检 <b>' + esc(fmt(h.last_run_at) || '-') + '</b><span class="sep"></span>生效 <b>' + (c.active||0) + '</b> · 失效 <b>' + (c.expired||0) + '</b> · 已处理 <b>' + (c.dismissed||0) + '</b>'
+    + (h.running ? '<span class="sep"></span><span class="live">巡检中…</span>' : '');
+  $('run').disabled = !!h.running;
+  $('run').classList.toggle('busy', !!h.running);
+}
+async function loadDeals(){
+  const p = new URLSearchParams({state: $('state').value, source: $('source').value, kind: $('kind').value, q: $('q').value, limit: 500});
+  const rows = await api('/api/deals?' + p);
+  $('count').textContent = rows.length + ' 条' + (rows.length >= 500 ? '（仅显示前 500 条，可用筛选缩小范围）' : '');
+  $('empty').hidden = rows.length > 0;
+  $('rows').innerHTML = rows.map((r, i) => {
+    const action = r.state === 'dismissed'
+      ? '<button class="btn link" data-key="' + esc(r.promo_key) + '" data-state="active">恢复</button>'
+      : '<button class="btn link" data-key="' + esc(r.promo_key) + '" data-state="dismissed">' + (r.state === 'active' ? '已领 / 忽略' : '忽略') + '</button>';
+    const kind = r.kind || '未标注';
+    return '<tr style="--i:' + Math.min(i, 24) + '"><td class="platform">' + esc(r.platform) + '</td>'
+      + '<td class="title"><a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.title) + '</a>'
+      + '<div class="benefit">' + esc(r.benefit) + '</div>'
+      + (r.condition ? '<div class="benefit muted">' + esc(r.condition) + '</div>' : '') + '</td>'
+      + '<td data-label="类型"><span class="tag kind" data-kind="' + esc(kind) + '">' + esc(kind) + '</span></td>'
+      + '<td data-label="可信度" class="muted">' + esc(r.confidence) + '</td>'
+      + '<td data-label="截止" class="num">' + esc(r.deadline || '长期/未标注') + '</td>'
+      + '<td data-label="来源" class="src">' + esc(r.source) + '</td>'
+      + '<td data-label="状态"><span class="tag ' + esc(r.state) + '">' + (STATE[r.state] || esc(r.state)) + '</span>'
+      + '<div class="sub">' + (r.pushed_count > 0 ? '已推送 ' + fmt(r.notified_at) : '未推送') + '</div></td>'
+      + '<td class="act">' + action + '</td></tr>';
+  }).join('');
+}
+async function loadLogs(){ try{ const j = await api('/api/logs?lines=200'); if(j.lines.length) $('logs').textContent = j.lines.join('\\n'); }catch(e){} }
+async function loadAll(withLogs){ try{ await loadHealth(); await loadDeals(); if(withLogs !== false) await loadLogs(); }catch(e){ $('status').textContent = '加载失败：' + e.message; } }
+
+$('rows').addEventListener('click', e => {
+  const b = e.target.closest('button[data-key]'); if(!b) return;
+  api('/api/mark?promo_key=' + encodeURIComponent(b.dataset.key) + '&state=' + b.dataset.state)
+    .then(() => Promise.all([loadDeals(), loadHealth()])).catch(err => alert(err.message));
+});
+['state','source','kind'].forEach(id => $(id).addEventListener('change', () => loadDeals().catch(e => alert(e.message))));
+let timer; $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => loadDeals().catch(() => {}), 300); });
+$('refresh').onclick = loadAll;
+$('logs-refresh').onclick = loadLogs;
+$('run').onclick = async () => {
+  const btn = $('run'); btn.disabled = true; btn.classList.add('busy'); $('status').textContent = '巡检中，请稍候…';
+  try{ const r = await api('/api/run'); $('logs').textContent = r.output || '（本轮无输出）'; await loadAll(false); }
+  catch(e){ alert(e.message); loadHealth().catch(() => {}); }
+  finally{ btn.classList.remove('busy'); }
+};
+loadAll();
+setInterval(() => { if(!document.hidden) loadAll(); }, 60000);
+</script></body></html>

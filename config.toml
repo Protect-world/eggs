@@ -1,0 +1,94 @@
+[paths]
+db = "data/eggs.db"
+
+[schedule]
+# 每轮巡检间隔（分钟）
+interval_minutes = 20
+# 每日汇总时间（北京时间 HH:MM）
+digest_at = "09:30"
+
+[push]
+# 每日推送上限，宁缺毋滥
+max_per_day = 15
+
+[web]
+# 本地面板：常驻模式后台起服务，也可单独 `python -m eggs web` 运行；只监听本机 127.0.0.1
+enabled = true
+port = 8787
+
+[notify.email]
+# 先用 QQ 邮箱 SMTP 授权码：手机 QQ 邮箱 -> 设置 -> 账户 -> 开启 SMTP 服务，把授权码放进环境变量 EGG_SMTP_PASSWORD
+enabled = true
+host = "smtp.qq.com"
+port = 465
+user = "your_email@qq.com"
+password_env = "EGG_SMTP_PASSWORD"
+to = ["your_email@qq.com"]
+
+[notify.wecom]
+# 企业微信群机器人 webhook，填了并置 enabled 即可双通道
+enabled = false
+webhook = ""
+
+[sources.github_tokens]
+enabled = true
+repo = "289847729/free-ai-tokens"
+
+[sources.linuxdo]
+enabled = true
+url = "https://linux.do/c/welfare/36/l/latest.json"
+# 该站 Cloudflare 风控严，上次成功后至少隔这么多分钟再抓（0 = 每轮都抓）；失败时不受此限制
+interval_minutes = 60
+
+[sources.openrouter]
+enabled = true
+
+[sources.tokenfbi]
+# 静态 HTML 聚合站，Cloudflare 不拦；新出现的 /intel/{slug}/ 即新增鸡蛋
+enabled = true
+url = "https://token-fbi.com/"
+
+[sources.cybereggs]
+# 赛博鸡蛋：免费 Token/API 渠道目录。官方免费 / 活动福利 / 中转站 / 共享 Key 都收，类型标注清楚，面板可按类型筛
+enabled = true
+url = "https://cybereggs.net/stations/"
+# 只收这些状态的卡片：active 可用 / unstable 不稳定 / upcoming 即将开始 / unverified 待验证
+statuses = ["active"]
+
+[sources.github_lists]
+# GitHub 上的免费额度清单汇总：读各清单 README 的表格，只保留带免费信号的行，同一平台跨清单合并成一条
+enabled = true
+# 每份清单最多收录多少行（提炼）
+max_rows = 40
+[[sources.github_lists.lists]]
+name = "FreeToken"
+url = "https://raw.githubusercontent.com/AIPMAndy/FreeToken/main/README.md"
+[[sources.github_lists.lists]]
+name = "free-ai-quota"
+url = "https://raw.githubusercontent.com/alexlifexyz/free-ai-quota/main/README.md"
+[[sources.github_lists.lists]]
+name = "free-newapi"
+url = "https://raw.githubusercontent.com/kirito8/free-newapi/main/README.md"
+
+[sources.rss]
+# 通用 RSS/Atom 订阅源：任何公开 feed 都能接（GitHub 仓库提交/Release、官方博客、公告板），新条目即新鸡蛋
+# 每个 feed 可选填 kind（官方免费/活动福利/会员附赠/中转站/共享 Key/其他渠道），不填则按标题正文自动推断
+enabled = false
+# 只看最近多少小时内更新的条目
+hours = 72
+[[sources.rss.feeds]]
+name = "FreeToken 清单"
+url = "https://github.com/AIPMAndy/FreeToken/commits/main.atom"
+# kind = "官方免费"
+
+[verify]
+# 推送前抽查：链接是否可达、页面是否提到活动内容；只标注可信度，不拦截推送
+enabled = true
+
+[cleanup]
+# 数据库自动清理（每轮巡检末尾执行），两层：
+# 第一层：超过 stale_days 没再被任何源抓到的条目标记为失效（面板"失效"页可见；源再抓到会自动恢复）
+stale_days = 3
+# 第二层：超过 keep_days 没再被抓到的条目直接从库里删除；截止日已过 keep_days 天的条目无论状态一并删除。0 = 不删除
+keep_days = 5
+
