@@ -53,6 +53,8 @@ python -m eggs web --port 9000  # 换端口
 python -m eggs run            # 每 20 分钟巡检，每日 09:30 汇总，后台起面板，日志写入 data/monitor.log
 ```
 
+**Windows 一键控制**：双击 `scripts/eggsctl.vbs`——没在运行就后台启动并询问是否打开面板；已在运行则弹窗选择「重启 / 停止 / 取消」。脚本会自动找解释器（项目内 `.venv` → `%LocalAppData%\Python\bin` → PATH 里的 `pythonw`）。
+
 **Windows 登录自启**：把 `scripts/EggsMonitor.vbs` 复制到启动文件夹
 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\`。
 脚本默认调用 PATH 里的 `pythonw`；如果 `pythonw` 不在 PATH，用记事本打开脚本，把 `pythonw` 改成解释器完整路径（如 `C:\Python312\pythonw.exe`）。
@@ -83,7 +85,7 @@ WantedBy=multi-user.target
 | `[paths]` | `db`：SQLite 文件位置，相对路径以项目根目录为基准 |
 | `[schedule]` | `interval_minutes` 巡检间隔；`digest_at` 每日汇总时间（北京时间） |
 | `[push]` | `max_per_day` 每日推送上限 |
-| `[web]` | `enabled` 常驻模式是否后台起面板；`port` 端口 |
+| `[web]` | `enabled` 常驻模式是否后台起面板；`port` 端口；`host` 监听地址（默认 127.0.0.1，公网部署改 0.0.0.0）；`token` 访问令牌（公网部署务必设置，页面与接口都要带 `?token=` 或 Cookie） |
 | `[notify.email]` / `[notify.wecom]` | 推送通道，密码 / 授权码通过环境变量注入 |
 | `[sources.<name>]` | 各信源开关与参数；新增信源在 `eggs/sources/` 加文件并注册 |
 | `[verify]` | 推送前是否抽查链接可达性 |
@@ -96,6 +98,7 @@ eggs-monitor/
 │
 ├── config.toml ─────────────── 全部可调参数（信源 / 推送 / 调度 / 清理）
 ├── scripts/
+│   ├── eggsctl.vbs ────────── Windows 一键控制：双击启动 / 重启 / 停止
 │   └── EggsMonitor.vbs ─────── Windows 静默启动脚本
 ├── docs/
 │   └── GETTING_STARTED.md ───── 本文档
@@ -211,6 +214,8 @@ The dashboard binds to `127.0.0.1` and is only reachable from this machine.
 python -m eggs run              # crawl every 20 min, daily digest at 09:30, dashboard in background, logs to data/monitor.log
 ```
 
+**Windows one-click control**: double-click `scripts/eggsctl.vbs` — if eggs is not running it starts it in the background and offers to open the dashboard; if it is running, a dialog offers **Restart / Stop / Cancel**. The script locates the interpreter automatically (`.venv` in the project → `%LocalAppData%\Python\bin` → `pythonw` on PATH).
+
 **Windows autostart**: copy `scripts/EggsMonitor.vbs` into the Startup folder
 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\`.
 The script calls `pythonw` from PATH; if `pythonw` is not on PATH, open the script in Notepad and replace `pythonw` with the full interpreter path (e.g. `C:\Python312\pythonw.exe`).
@@ -241,7 +246,7 @@ WantedBy=multi-user.target
 | `[paths]` | `db`: SQLite file location; relative paths resolve from the project root |
 | `[schedule]` | `interval_minutes` crawl interval; `digest_at` daily digest time (Beijing time) |
 | `[push]` | `max_per_day` daily push quota |
-| `[web]` | `enabled` start the dashboard in daemon mode; `port` |
+| `[web]` | `enabled` start the dashboard in daemon mode; `port`; `host` bind address (default 127.0.0.1; use 0.0.0.0 for public deployments); `token` access token (required publicly — every page/API request must carry `?token=` or the cookie) |
 | `[notify.email]` / `[notify.wecom]` | push channels; secrets are injected through environment variables |
 | `[sources.<name>]` | per-source switches and parameters; add new sources under `eggs/sources/` |
 | `[verify]` | spot-check link reachability before pushing |

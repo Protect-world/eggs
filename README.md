@@ -23,6 +23,7 @@ eggs-monitor/
 ├── docs/
 │   └── GETTING_STARTED.md   本地打开步骤 + 项目结构图 + 数据流
 ├── scripts/
+│   ├── eggsctl.vbs          Windows 一键控制：双击启动 / 重启 / 停止（无 python 命令行）
 │   └── EggsMonitor.vbs      Windows 静默启动 / 登录自启脚本
 ├── eggs/                    主程序包
 │   ├── __main__.py          `python -m eggs` 入口
@@ -146,6 +147,7 @@ eggs-monitor/
 ├── docs/
 │   └── GETTING_STARTED.md   Local setup steps + structure diagram + data flow
 ├── scripts/
+│   ├── eggsctl.vbs          Windows one-click control: double-click to start / restart / stop
 │   └── EggsMonitor.vbs      Windows silent launcher / autostart script
 ├── eggs/                    Main package
 │   ├── __main__.py          `python -m eggs` entry

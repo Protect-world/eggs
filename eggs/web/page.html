@@ -31,12 +31,16 @@ header{display:grid;grid-template-columns:auto 1fr auto;gap:14px 24px;align-item
 h1{font:600 22px/1.1 var(--serif);margin:0;letter-spacing:.02em}
 .tagline{margin:3px 0 0;font-size:11px;color:var(--muted);letter-spacing:.12em}
 .chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border-radius:999px;font-size:12px;line-height:18px;background:var(--card);border:1px solid var(--line);color:var(--ink-2);white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border-radius:999px;font-size:12px;line-height:18px;background:var(--card);border:1px solid var(--line);color:var(--ink-2);white-space:nowrap;cursor:pointer;user-select:none;transition:opacity .15s}
+.chip:hover{border-color:var(--accent)}
 .chip i{width:7px;height:7px;flex:none;border-radius:50%;background:var(--muted)}
 .chip em{font-style:normal;color:var(--muted)}
 .chip.ok i{background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
 .chip.bad i{background:var(--bad);box-shadow:0 0 0 3px var(--bad-bg)}
 .chip.cool i{background:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)}
+.chip.off{opacity:.45}
+.chip.off i{background:var(--muted);box-shadow:0 0 0 3px var(--line)}
+.chip.off .nm{text-decoration:line-through;text-decoration-color:var(--muted)}
 .actions{display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 #status{font-size:12px;color:var(--muted);margin-right:4px;white-space:nowrap}
 #status b{color:var(--ink);font-weight:600}
@@ -93,13 +97,13 @@ td.num{white-space:nowrap;color:var(--ink-2);font-variant-numeric:tabular-nums}
 td.act{white-space:nowrap;text-align:right}
 .empty{padding:56px 20px;text-align:center;color:var(--muted)}
 .empty svg{display:block;margin:0 auto 10px;opacity:.55}
-.console{margin-top:22px;border-radius:var(--r);overflow:hidden;background:var(--console);box-shadow:var(--shadow)}
-.console-head{display:flex;align-items:center;gap:10px;padding:8px 14px;font-size:11px;letter-spacing:.12em;color:var(--console-muted);background:rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.08)}
+.console{margin-top:14px;border-radius:var(--r);overflow:hidden;background:var(--console);box-shadow:var(--shadow)}
+.console-head{display:flex;align-items:center;gap:10px;padding:6px 14px;font-size:11px;letter-spacing:.12em;color:var(--console-muted);background:rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.08)}
 .console-head .dots{display:flex;gap:5px}
 .console-head .dots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.14)}
 .console-head .dots i:first-child{background:var(--accent)}
 .console-head .btn.link{margin-left:auto;color:#f0b27a}
-pre{margin:0;padding:12px 14px;color:var(--console-ink);font:12px/1.55 var(--mono);max-height:320px;overflow:auto;white-space:pre-wrap}
+pre{margin:0;padding:10px 14px;color:var(--console-ink);font:12px/1.5 var(--mono);max-height:132px;overflow:auto;white-space:pre-wrap}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 header,.toolbar,.sheet,.console{animation:rise .5s ease both}
 .toolbar{animation-delay:.06s}.sheet{animation-delay:.12s}.console{animation-delay:.18s}
@@ -154,19 +158,27 @@ td.act{margin-top:8px;text-align:left}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STATE = {active:'生效中', expired:'已失效', dismissed:'已处理'};
-async function api(path){ const r = await fetch(path); const j = await r.json(); if(!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }
+const BASE = (() => { const p = location.pathname; return p.endsWith('/') ? p : p.slice(0, p.lastIndexOf('/') + 1); })();
+async function api(path){ const r = await fetch(BASE + path.replace(/^\//, '')); const j = await r.json(); if(!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }
 function fmt(iso){ if(!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('zh-CN',{hour12:false}); }
 function ago(ts){ const s = Math.floor(Date.now()/1000 - ts); if(s < 60) return s + ' 秒前'; if(s < 3600) return Math.floor(s/60) + ' 分钟前'; return Math.floor(s/3600) + ' 小时前'; }
 
 async function loadHealth(){
   const h = await api('/api/health');
-  const chips = Object.entries(h.sources).map(([n, s]) => {
-    const cls = s.fails ? (s.cooldown_seconds ? 'cool' : 'bad') : 'ok';
-    let tip;
-    if(s.fails){ tip = s.cooldown_seconds ? '冷却 ' + Math.ceil(s.cooldown_seconds/60) + ' 分钟' : '连续失败 ' + s.fails + ' 次'; }
-    else if(s.last_ok){ tip = ago(s.last_ok) + ' · ' + s.last_count + ' 条'; }
-    else { tip = '本轮尚未抓取'; }
-    return '<span class="chip ' + cls + '" title="' + esc(s.last_error) + '"><i></i>' + esc(n) + '<em>' + esc(tip) + '</em></span>';
+  const off = new Set(h.disabled || []);
+  const names = [...new Set([...(h.configured || []), ...Object.keys(h.sources)])];
+  const chips = names.map(n => {
+    const s = h.sources[n] || {};
+    let cls, tip;
+    if(off.has(n)){ cls = 'off'; tip = '已关闭 · 点击开启'; }
+    else {
+      cls = s.fails ? (s.cooldown_seconds ? 'cool' : 'bad') : 'ok';
+      if(s.fails){ tip = s.cooldown_seconds ? '冷却 ' + Math.ceil(s.cooldown_seconds/60) + ' 分钟' : '连续失败 ' + s.fails + ' 次'; }
+      else if(s.last_ok){ tip = ago(s.last_ok) + ' · ' + s.last_count + ' 条'; }
+      else { tip = '本轮尚未抓取'; }
+    }
+    const hint = '点击' + (off.has(n) ? '开启巡检' : '关闭巡检');
+    return '<span class="chip ' + cls + '" data-name="' + esc(n) + '" title="' + esc((s.last_error ? s.last_error + ' · ' : '') + hint) + '"><i></i><span class="nm">' + esc(n) + '</span><em>' + esc(tip) + '</em></span>';
   });
   $('chips').innerHTML = chips.join('') || '<span class="chip">尚未巡检，暂无信源状态</span>';
   const sel = $('source'), cur = sel.value;
@@ -201,9 +213,15 @@ async function loadDeals(){
       + '<td class="act">' + action + '</td></tr>';
   }).join('');
 }
-async function loadLogs(){ try{ const j = await api('/api/logs?lines=200'); if(j.lines.length) $('logs').textContent = j.lines.join('\\n'); }catch(e){} }
+async function loadLogs(){ try{ const j = await api('/api/logs?lines=200'); if(j.lines.length) $('logs').textContent = j.lines.join('\n'); }catch(e){} }
 async function loadAll(withLogs){ try{ await loadHealth(); await loadDeals(); if(withLogs !== false) await loadLogs(); }catch(e){ $('status').textContent = '加载失败：' + e.message; } }
 
+$('chips').addEventListener('click', e => {
+  const c = e.target.closest('.chip[data-name]'); if(!c) return;
+  const turningOn = c.classList.contains('off');
+  api('/api/source?name=' + encodeURIComponent(c.dataset.name) + '&enabled=' + (turningOn ? 1 : 0))
+    .then(loadHealth).catch(err => alert(err.message));
+});
 $('rows').addEventListener('click', e => {
   const b = e.target.closest('button[data-key]'); if(!b) return;
   api('/api/mark?promo_key=' + encodeURIComponent(b.dataset.key) + '&state=' + b.dataset.state)

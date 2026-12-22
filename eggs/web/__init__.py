@@ -59,14 +59,30 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # 不把每个请求都写进 monitor.log
         pass
 
-    def _send(self, status: int, body: str, ctype: str = "application/json; charset=utf-8"):
+    def _send(self, status: int, body: str, ctype: str = "application/json; charset=utf-8", extra_headers=()):
         data = body.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        for k, v in extra_headers:
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
+
+    def _token(self) -> str:
+        return str((self.cfg.get("web") or {}).get("token") or "")
+
+    def _authorized(self, qs: dict) -> bool:
+        """token 走查询参数或 Cookie 均可；未配置 token 时（本机模式）直接放行。"""
+        want = self._token()
+        if not want:
+            return True
+        if qs.get("token") == want:
+            return True
+        from http.cookies import SimpleCookie
+        ck = SimpleCookie(self.headers.get("Cookie", ""))
+        return ck.get("eggs_token") is not None and ck["eggs_token"].value == want
 
     def _json(self, obj, status: int = 200):
         self._send(status, json.dumps(obj, ensure_ascii=False))
@@ -74,10 +90,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         qs = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if not self._authorized(qs):
+            return self._send(401, "401 未授权：请在地址后带上 ?token=访问令牌", "text/plain; charset=utf-8")
         try:
             if url.path == "/":
-                return self._send(200, PAGE.replace("__KIND_OPTIONS__", "".join(f"<option>{k}</option>" for k in KINDS)),
-                                  "text/html; charset=utf-8")
+                page = PAGE.replace("__KIND_OPTIONS__", "".join(f"<option>{k}</option>" for k in KINDS))
+                headers = [("Set-Cookie", f"eggs_token={self._token()}; Path=/; SameSite=Lax")] if self._token() else []
+                return self._send(200, page, "text/html; charset=utf-8", headers)
             if url.path == "/api/deals":
                 return self._json(self.store.list(
                     qs.get("state", "active"), qs.get("source") or None, qs.get("q") or None, int(qs.get("limit", 200)),
@@ -92,6 +111,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": "promo_key 必填，state 只能是 dismissed 或 active"}, 400)
                 self.store.set_state(key, state)
                 return self._json({"ok": True, "promo_key": key, "state": state})
+            if url.path == "/api/source":
+                name = qs.get("name", "")
+                if name not in sources.SOURCES:
+                    return self._json({"error": f"未知信源：{name}"}, 400)
+                off = {n for n in (self.store.meta_get("sources_off") or "").split(",") if n}
+                if qs.get("enabled", "1") in ("0", "false"):
+                    off.add(name)
+                else:
+                    off.discard(name)
+                self.store.meta_set("sources_off", ",".join(sorted(off)))
+                print(f"[off] 面板{'关闭' if name in off else '开启'}了 {name} 的巡检")
+                return self._json({"ok": True, "disabled": sorted(off)})
             if url.path == "/api/logs":
                 return self._json({"lines": tail_log(LOG_PATH, min(int(qs.get("lines", 200)), 2000))})
             return self._json({"error": "not found"}, 404)
@@ -102,8 +133,11 @@ class Handler(BaseHTTPRequestHandler):
         running = not CYCLE_LOCK.acquire(blocking=False)
         if not running:
             CYCLE_LOCK.release()
+        src_cfg = self.cfg.get("sources") or {}
         return {
             "sources": sources.health(),
+            "configured": [n for n in sources.SOURCES if (src_cfg.get(n) or {}).get("enabled", False)],
+            "disabled": sorted(n for n in (self.store.meta_get("sources_off") or "").split(",") if n),
             "counts": self.store.count_by_state(),
             "last_run_at": self.store.meta_get("last_run_at"),
             "last_digest": self.store.meta_get("last_digest"),
@@ -125,9 +159,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(cfg: dict, store, port: int | None = None) -> ThreadingHTTPServer:
-    port = int(port) if port is not None else int((cfg.get("web") or {}).get("port", 8787))
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, cfg, store))
-    print(f"[web] 本地面板 http://127.0.0.1:{port}/")
+    web_cfg = cfg.get("web") or {}
+    port = int(port) if port is not None else int(web_cfg.get("port", 8787))
+    host = str(web_cfg.get("host", "127.0.0.1"))
+    httpd = ThreadingHTTPServer((host, port), partial(Handler, cfg, store))
+    shown = "本机" if host == "127.0.0.1" else host
+    print(f"[web] 本地面板 http://127.0.0.1:{port}/（监听 {shown}{'，需 token 访问' if web_cfg.get('token') else ''}）")
     return httpd
 
 

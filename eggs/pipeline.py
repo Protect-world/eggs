@@ -25,7 +25,13 @@ def _run_cycle(cfg: dict, store: Store, force_notify: bool = False) -> int:
     note = net.proxy_note()
     if note:
         print(f"[net] {note}")
-    deals = collect(cfg.get("sources") or {})
+    src_cfg = cfg.get("sources") or {}
+    # 面板上手动关闭的巡检源（持久化在库的 meta 里，重启不丢）
+    off = {n for n in (store.meta_get("sources_off") or "").split(",") if n}
+    if off:
+        src_cfg = {k: ({**v, "enabled": False} if k in off else v) for k, v in src_cfg.items()}
+        print(f"[off] 面板已关闭巡检：{'、'.join(sorted(off))}")
+    deals = collect(src_cfg)
     # 某个源第一次跑时只建基线不推送，避免把存量几十条全当新发现
     seed_sources = {d.source for d in deals if store.count_source(d.source) == 0}
 
