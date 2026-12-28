@@ -127,6 +127,16 @@ td.platform{font-size:12px;color:var(--muted);margin-bottom:2px}
 td.title{min-width:0;margin-bottom:6px}
 td.act{margin-top:8px;text-align:left}
 }
+.modal{position:fixed;inset:0;background:rgba(20,16,10,.45);display:flex;align-items:center;justify-content:center;z-index:60}
+.modal[hidden]{display:none}
+.modal-card{width:min(580px,92vw);max-height:82vh;overflow:auto;background:var(--card);border:1px solid var(--line-2);border-radius:12px;padding:16px 18px;box-shadow:0 14px 44px rgba(0,0,0,.28)}
+.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.modal-tip{font-size:12px;color:var(--muted);margin:0 0 12px;line-height:1.6}
+.erow{display:grid;grid-template-columns:1.1fr 1fr auto;gap:8px;margin-bottom:8px;align-items:center}
+.erow input{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--line-2);border-radius:8px;background:var(--paper);color:var(--ink);font-size:13px}
+.erow input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.modal-foot{display:flex;gap:10px;align-items:center;margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+#email-msg{flex:1;font-size:12px;color:var(--muted)}
 </style></head><body>
 <div class="wrap">
 <header>
@@ -144,6 +154,7 @@ td.act{margin-top:8px;text-align:left}
   <div class="field"><label for="kind">类型</label><select id="kind"><option value="">全部类型</option>__KIND_OPTIONS__</select></div>
   <label class="search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="q" type="search" placeholder="搜索标题 / 平台 / 内容…"></label>
   <span id="count"></span>
+  <button id="email-btn" class="btn" hidden>✉ 邮件配置</button>
 </div>
 <main>
   <div class="sheet"><table><thead><tr><th>平台</th><th>标题 / 内容</th><th>类型</th><th>可信度</th><th>截止</th><th>来源</th><th>状态</th><th></th></tr></thead><tbody id="rows"></tbody></table>
@@ -153,13 +164,26 @@ td.act{margin-top:8px;text-align:left}
     <pre id="logs">（暂无日志；常驻模式 run 下才有 monitor.log）</pre>
   </div>
 </main>
+<div id="email-modal" class="modal" hidden>
+  <div class="modal-card">
+    <div class="modal-head"><b>邮件推送配置</b><button class="btn link" id="email-close">✕</button></div>
+    <p class="modal-tip">每行一个邮箱：<b>第一行作为发件账号</b>（QQ 邮箱填 SMTP 授权码，不是登录密码），<b>所有行都会收到推送</b>。授权码留空表示保持已保存的值不变。此配置优先于 config.toml，保存在服务器数据库里。</p>
+    <div id="email-rows"></div>
+    <div class="modal-foot">
+      <button class="btn" id="email-add">＋ 添加一行</button>
+      <span id="email-msg"></span>
+      <button class="btn" id="email-test">测试发送</button>
+      <button class="btn primary" id="email-save">保存</button>
+    </div>
+  </div>
+</div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STATE = {active:'生效中', expired:'已失效', dismissed:'已处理'};
 const BASE = (() => { const p = location.pathname; return p.endsWith('/') ? p : p.slice(0, p.lastIndexOf('/') + 1); })();
-async function api(path){ const r = await fetch(BASE + path.replace(/^\//, '')); const j = await r.json(); if(!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }
+async function api(path, opts){ const r = await fetch(BASE + path.replace(/^\//, ''), opts); const j = await r.json(); if(!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }
 function fmt(iso){ if(!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('zh-CN',{hour12:false}); }
 function ago(ts){ const s = Math.floor(Date.now()/1000 - ts); if(s < 60) return s + ' 秒前'; if(s < 3600) return Math.floor(s/60) + ' 分钟前'; return Math.floor(s/3600) + ' 小时前'; }
 
@@ -239,4 +263,29 @@ $('run').onclick = async () => {
 };
 loadAll();
 setInterval(() => { if(!document.hidden) loadAll(); }, 60000);
+
+let emailRows = [];
+function renderEmail(){
+  $('email-rows').innerHTML = emailRows.map((r, i) =>
+    `<div class="erow"><input data-i="${i}" data-k="email" value="${esc(r.email)}" placeholder="xxx@qq.com">` +
+    `<input data-i="${i}" data-k="pass" type="password" autocomplete="new-password" placeholder="${r.has ? '已保存 · 留空不变' : 'SMTP 授权码'}">` +
+    `<button class="btn link" data-del="${i}">删除</button></div>`).join('') || '<p class="modal-tip">还没有邮箱，点下方"添加一行"。</p>';
+}
+$('email-btn').onclick = async () => { $('email-modal').hidden = false; $('email-msg').textContent = '加载中…';
+  try{ const d = await api('/api/email'); emailRows = d.rows.map(r => ({ email: r.email, pass: '', has: r.has_pass })); if(!emailRows.length) emailRows = [{ email: '', pass: '', has: false }]; renderEmail(); $('email-msg').textContent = ''; }
+  catch(e){ $('email-msg').textContent = '加载失败：' + e.message; } };
+$('email-close').onclick = () => $('email-modal').hidden = true;
+$('email-modal').onclick = e => { if(e.target === $('email-modal')) $('email-modal').hidden = true; };
+$('email-add').onclick = () => { emailRows.push({ email: '', pass: '', has: false }); renderEmail(); };
+$('email-rows').addEventListener('input', e => { const t = e.target; if(t.dataset.i !== undefined) emailRows[+t.dataset.i][t.dataset.k] = t.value; });
+$('email-rows').addEventListener('click', e => { const i = e.target.dataset.del; if(i !== undefined){ emailRows.splice(+i, 1); renderEmail(); } });
+async function saveEmail(){
+  const r = await api('/api/email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: emailRows.map(x => ({ email: x.email, pass: x.pass })) }) });
+  emailRows = r.rows.map(x => ({ email: x.email, pass: '', has: x.has_pass })); renderEmail(); return r;
+}
+$('email-save').onclick = async () => { $('email-msg').textContent = '保存中…';
+  try{ await saveEmail(); $('email-msg').textContent = '已保存，下轮推送即生效'; } catch(e){ $('email-msg').textContent = '保存失败：' + e.message; } };
+$('email-test').onclick = async () => { $('email-msg').textContent = '先保存再测试…';
+  try{ await saveEmail(); const r = await api('/api/email/test', { method: 'POST' }); $('email-msg').textContent = r.ok ? '✅ ' + r.msg : '❌ ' + r.msg; }
+  catch(e){ $('email-msg').textContent = '测试失败：' + e.message; } };
 </script></body></html>

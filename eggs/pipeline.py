@@ -19,6 +19,7 @@ def run_cycle(cfg: dict, store: Store, force_notify: bool = False) -> int:
 
 
 def _run_cycle(cfg: dict, store: Store, force_notify: bool = False) -> int:
+    cfg = notify.apply_email_cfg(cfg, store)
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat(timespec="seconds")
     store.meta_set("last_run_at", now_iso)
@@ -109,7 +110,10 @@ def _run_cycle(cfg: dict, store: Store, force_notify: bool = False) -> int:
         return 0
     kind = f"新增 {len(pending_new)} · 变更 {len(pending_change)}"
     if (cfg.get("verify") or {}).get("enabled", True):
+        skip_verify = {str(s) for s in (cfg.get("verify") or {}).get("skip_sources") or []}
         for d in to_push:
+            if d.source in skip_verify:  # 本机访问不了该源站点时，抽查只会误标"链接不可达"
+                continue
             note = verify.check(d)
             if note:
                 d.confidence = f"{d.confidence}·{note}"
@@ -123,6 +127,7 @@ def _run_cycle(cfg: dict, store: Store, force_notify: bool = False) -> int:
 
 def send_digest(cfg: dict, store: Store) -> bool:
     """每日汇总：近 24h 新增/变更 + 连续失败超 24h 的信源告警。返回 True 表示当天汇总已处理完（含无内容）。"""
+    cfg = notify.apply_email_cfg(cfg, store)
     now = datetime.now(timezone.utc)
     since = (now - timedelta(hours=24)).isoformat(timespec="seconds")
     rows = [r for r in store.recent(since) if r["notified_at"]]

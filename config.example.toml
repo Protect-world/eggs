@@ -1,20 +1,25 @@
+# 复制为 config.toml 后按需修改（真实配置不入库）：邮箱、token 等敏感信息只写在本地 config.toml
 [paths]
 db = "data/eggs.db"
 
 [schedule]
 # 每轮巡检间隔（分钟）
 interval_minutes = 20
-# 每日汇总时间（北京时间 HH:MM）
-digest_at = "09:30"
+# 每日汇总时间（北京时间 HH:MM）；本机只巡检 linux.do，汇总交给服务器发，故 off
+digest_at = "off"
 
 [push]
 # 每日推送上限，宁缺毋滥
 max_per_day = 15
 
 [web]
-# 本地面板：常驻模式后台起服务，也可单独 `python -m eggs web` 运行；只监听本机 127.0.0.1
+# 本地面板：常驻模式后台起服务，也可单独 `python -m eggs web` 运行
 enabled = true
 port = 8787
+# host 默认 127.0.0.1 只允许本机访问；部署到服务器想直接用公网地址时改成 "0.0.0.0"，
+# 并务必设置 token（随机长字符串），所有页面与接口都要求 ?token= 或 Cookie 匹配
+host = "127.0.0.1"
+token = ""
 
 [notify.email]
 # 先用 QQ 邮箱 SMTP 授权码：手机 QQ 邮箱 -> 设置 -> 账户 -> 开启 SMTP 服务，把授权码放进环境变量 EGG_SMTP_PASSWORD
@@ -30,8 +35,11 @@ to = ["your_email@qq.com"]
 enabled = false
 webhook = ""
 
+# 本机/服务器分工：服务器 42.194.201.142 负责除 linuxdo 外的所有源；
+# 本机有代理，只巡检 linux.do。两边库独立，别同时开重复源，否则会收到两封一样的推送。
+
 [sources.github_tokens]
-enabled = true
+enabled = false
 repo = "289847729/free-ai-tokens"
 
 [sources.linuxdo]
@@ -41,23 +49,23 @@ url = "https://linux.do/c/welfare/36/l/latest.json"
 interval_minutes = 60
 
 [sources.openrouter]
-enabled = true
+enabled = false
 
 [sources.tokenfbi]
 # 静态 HTML 聚合站，Cloudflare 不拦；新出现的 /intel/{slug}/ 即新增鸡蛋
-enabled = true
+enabled = false
 url = "https://token-fbi.com/"
 
 [sources.cybereggs]
 # 赛博鸡蛋：免费 Token/API 渠道目录。官方免费 / 活动福利 / 中转站 / 共享 Key 都收，类型标注清楚，面板可按类型筛
-enabled = true
+enabled = false
 url = "https://cybereggs.net/stations/"
 # 只收这些状态的卡片：active 可用 / unstable 不稳定 / upcoming 即将开始 / unverified 待验证
 statuses = ["active"]
 
 [sources.github_lists]
 # GitHub 上的免费额度清单汇总：读各清单 README 的表格，只保留带免费信号的行，同一平台跨清单合并成一条
-enabled = true
+enabled = false
 # 每份清单最多收录多少行（提炼）
 max_rows = 40
 [[sources.github_lists.lists]]
@@ -69,6 +77,14 @@ url = "https://raw.githubusercontent.com/alexlifexyz/free-ai-quota/main/README.m
 [[sources.github_lists.lists]]
 name = "free-newapi"
 url = "https://raw.githubusercontent.com/kirito8/free-newapi/main/README.md"
+
+[sources.ai_deals]
+# AI 优惠聚合器（GitHub Pages 每日更新）：feed.json 变更事件流，只取近 active_days 天的"首次收录"
+enabled = false
+interval_minutes = 60
+active_days = 30
+# 对新条目抓详情页补全福利与官方链接（每天仅几条，量可控）
+detail = true
 
 [sources.rss]
 # 通用 RSS/Atom 订阅源：任何公开 feed 都能接（GitHub 仓库提交/Release、官方博客、公告板），新条目即新鸡蛋
@@ -84,11 +100,8 @@ url = "https://github.com/AIPMAndy/FreeToken/commits/main.atom"
 [verify]
 # 推送前抽查：链接是否可达、页面是否提到活动内容；只标注可信度，不拦截推送
 enabled = true
-
-[cleanup]
-# 数据库自动清理（每轮巡检末尾执行），两层：
-# 第一层：超过 stale_days 没再被任何源抓到的条目标记为失效（面板"失效"页可见；源再抓到会自动恢复）
-stale_days = 3
-# 第二层：超过 keep_days 没再被抓到的条目直接从库里删除；截止日已过 keep_days 天的条目无论状态一并删除。0 = 不删除
-keep_days = 5
+# 这些源的链接不做抽查（当前机器访问不了对应站点时会误标"链接不可达"，如境内服务器跳过 linuxdo）
+skip_sources = []
+# 超过这么多天没再被任何源抓到的条目，自动标记为失效（源再抓到会自动恢复）
+stale_days = 7
 

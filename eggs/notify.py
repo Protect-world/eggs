@@ -11,6 +11,27 @@ from .kinds import display_kind
 BJ_OFFSET_HOURS = 8
 
 
+def apply_email_cfg(cfg: dict, store) -> dict:
+    """面板"邮件配置"优先于 config.toml：meta 里每行 = 邮箱+授权码，第一行作发件账号，全部行都是收件人。"""
+    raw = store.meta_get("email_cfg") if store else None
+    if not raw:
+        return cfg
+    try:
+        rows = [r for r in json.loads(raw) if isinstance(r, dict) and r.get("email")]
+    except (json.JSONDecodeError, TypeError):
+        return cfg
+    if not rows:
+        return cfg
+    import copy
+    cfg = copy.deepcopy(cfg)
+    em = cfg.setdefault("notify", {}).setdefault("email", {})
+    em["enabled"] = True
+    em["user"] = rows[0]["email"]
+    em["password"] = rows[0].get("pass") or em.get("password", "")
+    em["to"] = [r["email"] for r in rows]
+    return cfg
+
+
 def render_text(items, kind: str, alerts=None) -> str:
     lines = [f"鸡蛋 · {kind}（{len(items)} 条）", ""]
     for d in items:

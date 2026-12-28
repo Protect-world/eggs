@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from .. import sources
+from .. import notify, sources
 from ..config import BJ, LOG_PATH
 from ..kinds import KINDS
 from ..models import Deal
@@ -126,23 +126,87 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "disabled": sorted(off)})
             if url.path == "/api/logs":
                 return self._json({"lines": tail_log(LOG_PATH, min(int(qs.get("lines", 200)), 2000))})
+            if url.path == "/api/email":
+                return self._json(self.email_view())
             return self._json({"error": "not found"}, 404)
         except Exception as exc:  # noqa: BLE001 单个接口异常不能拖垮服务
             return self._json({"error": repr(exc)}, 500)
 
+    def email_view(self) -> dict:
+        """当前生效的邮件行：库里存过就用库里的，否则从 config.toml 推导（授权码不回显，只回是否已设置）。"""
+        raw = self.store.meta_get("email_cfg")
+        rows = []
+        if raw:
+            try:
+                rows = json.loads(raw)
+            except json.JSONDecodeError:
+                rows = []
+        if not rows:
+            em = (self.cfg.get("notify") or {}).get("email") or {}
+            seen = []
+            for e in [em.get("user", "")] + list(em.get("to") or []):
+                if e and e not in seen:
+                    seen.append(e)
+            rows = [{"email": e, "pass": ""} for e in seen]
+        return {"rows": [{"email": r.get("email", ""), "has_pass": bool(r.get("pass"))} for r in rows if r.get("email")],
+                "managed": bool(raw)}
+
+    def save_email(self, body: bytes):
+        try:
+            incoming = json.loads(body).get("rows", [])
+        except (json.JSONDecodeError, AttributeError):
+            return self._json({"error": "body 需为 {rows:[{email,pass}]}"}, 400)
+        old = {}
+        try:
+            for r in json.loads(self.store.meta_get("email_cfg") or "[]"):
+                if r.get("email"):
+                    old[r["email"]] = r.get("pass", "")
+        except json.JSONDecodeError:
+            pass
+        em_cfg = (self.cfg.get("notify") or {}).get("email") or {}
+        if not old.get(em_cfg.get("user", "")) and em_cfg.get("user"):
+            import os
+            old[em_cfg["user"]] = os.environ.get(em_cfg.get("password_env", "EGG_SMTP_PASSWORD"), "") or em_cfg.get("password", "")
+        rows, seen = [], set()
+        for r in incoming:
+            email = str(r.get("email", "")).strip()
+            if not email or "@" not in email or email in seen:
+                continue
+            seen.add(email)
+            pw = str(r.get("pass", "")).strip() or old.get(email, "")
+            rows.append({"email": email, "pass": pw})
+        if not rows:
+            return self._json({"error": "至少需要一个有效邮箱"}, 400)
+        self.store.meta_set("email_cfg", json.dumps(rows, ensure_ascii=False))
+        print(f"[email] 面板更新邮件配置：发件 {rows[0]['email']}，收件 {len(rows)} 个")
+        return self._json({"ok": True, "rows": self.email_view()["rows"]})
+
+    def test_email(self):
+        cfg = notify.apply_email_cfg(self.cfg, self.store)
+        try:
+            ok = notify.send_email(cfg, [], "配置测试（收到即通）", datetime.now(BJ))
+            return self._json({"ok": ok, "msg": "已发送，请查收" if ok else "发送失败：检查授权码/SMTP 设置"})
+        except Exception as exc:  # noqa: BLE001
+            return self._json({"ok": False, "msg": f"发送失败：{exc!r}"})
+
     def do_POST(self):
-        """POST /api/ingest：本机桥接推送（如 linux.do 只能从本机代理抓到），条目进库后由服务器巡检补推。"""
+        """POST /api/ingest：本机桥接推送；/api/email 保存邮件配置；/api/email/test 发测试邮件。"""
         url = urlsplit(self.path)
         qs = {k: v[0] for k, v in parse_qs(url.query).items()}
         if not self._authorized(qs):
             return self._json({"error": "未授权"}, 401)
-        if url.path != "/api/ingest":
+        if url.path == "/api/email/test":
+            return self.test_email()
+        if url.path not in ("/api/ingest", "/api/email"):
             return self._json({"error": "not found"}, 404)
         try:
             n = int(self.headers.get("Content-Length", 0))
             if n > 1024 * 1024:
                 return self._json({"error": "body 过大"}, 413)
-            items = json.loads(self.rfile.read(n))
+            body = self.rfile.read(n)
+            if url.path == "/api/email":
+                return self.save_email(body)
+            items = json.loads(body)
             if not isinstance(items, list):
                 return self._json({"error": "body 需为 JSON 数组"}, 400)
             now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")

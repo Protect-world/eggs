@@ -45,12 +45,15 @@ def dump(store: Store, hours: int):
 
 def run_forever(cfg: dict, store: Store):
     interval = int((cfg.get("schedule") or {}).get("interval_minutes", 20))
-    digest_at = (cfg.get("schedule") or {}).get("digest_at", "09:30")
-    h, m = digest_at.split(":")
-    digest_min = int(h) * 60 + int(m)
+    digest_at = str((cfg.get("schedule") or {}).get("digest_at", "09:30"))
+    if digest_at in ("", "off", "none"):
+        digest_min = -1  # 多台机器分工时，只让一台发汇总，其余填 off
+    else:
+        h, m = digest_at.split(":")
+        digest_min = int(h) * 60 + int(m)
     if (cfg.get("web") or {}).get("enabled", True):
         web.start_background(cfg, store)
-    print(f"[start] 每 {interval} 分钟巡检一次，每日 {digest_at} 发汇总；Ctrl+C 退出")
+    print(f"[start] 每 {interval} 分钟巡检一次，{'不发每日汇总' if digest_min < 0 else f'每日 {digest_at} 发汇总'}；Ctrl+C 退出")
     while True:
         print(f"[tick] {datetime.now(BJ).strftime('%Y-%m-%d %H:%M:%S')}")
         try:
@@ -59,7 +62,7 @@ def run_forever(cfg: dict, store: Store):
             today = now.strftime("%Y-%m-%d")
             now_min = now.hour * 60 + now.minute
             # 只在 09:30~10:30 这一小时窗口补发，避免半夜启动进程时误发
-            if digest_min <= now_min < digest_min + 60 and store.meta_get("last_digest") != today:
+            if digest_min >= 0 and digest_min <= now_min < digest_min + 60 and store.meta_get("last_digest") != today:
                 if send_digest(cfg, store):
                     store.meta_set("last_digest", today)
         except Exception as exc:  # noqa: BLE001 常驻进程不能因单轮异常退出

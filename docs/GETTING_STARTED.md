@@ -13,6 +13,8 @@
 | Python | ≥ 3.11（用到 `tomllib`），`python --version` 确认 |
 | 依赖 | 无，全部标准库 |
 | 可选 | `pip install curl_cffi`，仅用于 LINUX DO 的 Cloudflare 防护 |
+
+首次使用请复制 `config.example.toml` 为 `config.toml` 再修改（真实配置含邮箱等敏感信息，不入库）。
 | 网络 | 访问 GitHub / linux.do 等建议配置代理；程序会自动读取系统代理，也可用环境变量 `HTTPS_PROXY` |
 
 ### 2. 获取代码并首次运行
@@ -174,6 +176,8 @@ python -m unittest discover -s tests
 | Python | ≥ 3.11 (uses `tomllib`); check with `python --version` |
 | Dependencies | None — standard library only |
 | Optional | `pip install curl_cffi`, only for LINUX DO's Cloudflare protection |
+
+On first use, copy `config.example.toml` to `config.toml` and edit that (real configs hold private info like email credentials and are not tracked).
 | Network | A proxy is recommended for GitHub / linux.do; the system proxy is picked up automatically, or set `HTTPS_PROXY` |
 
 ### 2. Get the Code and Run Once
