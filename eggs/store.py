@@ -82,6 +82,12 @@ class Store:
             )
             self.conn.commit()
 
+    def set_confidence(self, promo_key: str, confidence: str):
+        """只更新可信度，不动状态（补推积压条目时不能把 expired 改回 active）。"""
+        with self._lock:
+            self.conn.execute("UPDATE deals SET confidence = ? WHERE promo_key = ?", (confidence, promo_key))
+            self.conn.commit()
+
     def set_state(self, promo_key: str, state: str):
         """用户在本地面板手动标记：dismissed（已领/忽略）或恢复 active。"""
         with self._lock:
@@ -169,6 +175,12 @@ class Store:
     def count_by_state(self) -> dict:
         with self._lock:
             return {r["state"]: r["n"] for r in self.conn.execute("SELECT state, COUNT(*) AS n FROM deals GROUP BY state")}
+
+    def list_unpushed(self):
+        """生效中但从未推送成功的条目（源暂时抓不到也能补推，如迁移遗留或信源临时故障）。"""
+        with self._lock:
+            return [dict(r) for r in self.conn.execute(
+                "SELECT * FROM deals WHERE state = 'active' AND notified_at IS NULL")]
 
     def meta_get(self, k: str) -> str | None:
         with self._lock:

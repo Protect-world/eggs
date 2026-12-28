@@ -120,10 +120,13 @@ RSS_FEED = """<?xml version="1.0" encoding="UTF-8"?>
 
 class RssTest(unittest.TestCase):
     def setUp(self):
-        self.now = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
+        # 用真实当前时间做基准：fetch() 内部按 datetime.now 过滤 hours 窗口，写死日期会随时间失效
+        self.now = datetime.now(timezone.utc)
         recent = (self.now - timedelta(hours=5)).isoformat()
         old = (self.now - timedelta(days=10)).isoformat()
         self.atom = ATOM_FEED.format(recent_iso=recent, old_iso=old)
+        self.rss_feed = RSS_FEED.replace("Mon, 21 Dec 2026 08:00:00 GMT",
+                                         (self.now - timedelta(hours=5)).strftime("%a, %d %b %Y %H:%M:%S GMT"))
 
     def test_atom_parse_drops_old_and_labels_relay(self):
         deals = rss.parse_feed(self.atom, "FreeToken 清单", self.now, hours=72)
@@ -140,7 +143,7 @@ class RssTest(unittest.TestCase):
         self.assertEqual(d.kind, "官方免费")  # 标题/正文只说 free offer，归到官方免费
 
     def test_rss2_parse(self):
-        deals = rss.parse_feed(RSS_FEED, "公告", self.now, hours=72)
+        deals = rss.parse_feed(self.rss_feed, "公告", self.now, hours=72)
         self.assertEqual(len(deals), 1)
         self.assertEqual(deals[0].url, "https://example.com/blog/1?x=1&y=2")
         self.assertEqual(deals[0].promo_key, "rss:公告:blog-1")

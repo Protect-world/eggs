@@ -67,9 +67,45 @@ def run_forever(cfg: dict, store: Store):
         time.sleep(interval * 60)
 
 
+def bridge(cfg: dict) -> int:
+    """在能走代理的本机抓指定源（如 linux.do），推送到服务器面板的库；服务器巡检时补推通知。"""
+    import json
+    from urllib.request import Request, build_opener, ProxyHandler
+    from .sources import SOURCES
+    b = cfg.get("bridge") or {}
+    url, token = str(b.get("url") or ""), str(b.get("token") or "")
+    if not url or not token:
+        print("[bridge] 请先在 config.toml [bridge] 填 url 和 token")
+        return 1
+    src_cfg = cfg.get("sources") or {}
+    deals = []
+    for name in b.get("sources") or ["linuxdo"]:
+        fetch = SOURCES.get(name)
+        if not fetch:
+            print(f"[bridge] 未知信源 {name}，跳过")
+            continue
+        try:
+            got = fetch(src_cfg.get(name) or {})
+            deals.extend(got)
+            print(f"[bridge] {name}: 抓到 {len(got)} 条")
+        except Exception as exc:  # noqa: BLE001 单源失败不影响其余
+            print(f"[bridge] {name} 抓取失败：{exc!r}")
+    if not deals:
+        print("[bridge] 无数据，跳过上传")
+        return 0
+    payload = [{f: getattr(d, f) for f in ("source", "platform", "title", "benefit", "condition",
+                                           "deadline", "url", "confidence", "kind", "promo_key")} for d in deals]
+    req = Request(url + "?token=" + token, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                  headers={"Content-Type": "application/json"}, method="POST")
+    opener = build_opener(ProxyHandler({}))  # 自家服务器直连，不走代理
+    with opener.open(req, timeout=30) as r:
+        print(f"[bridge] 服务器响应: {r.read().decode('utf-8', 'replace')}")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="eggs", description="免费 AI 资源（鸡蛋）监控")
-    parser.add_argument("cmd", choices=["once", "run", "dump", "web"])
+    parser.add_argument("cmd", choices=["once", "run", "dump", "web", "bridge"])
     parser.add_argument("--config", default=str(DEFAULT_CONFIG))
     parser.add_argument("--force-notify", action="store_true", help="忽略首次建基线抑制，强制推送")
     parser.add_argument("--hours", type=int, default=48, help="dump 查看最近多少小时")
@@ -89,6 +125,8 @@ def main(argv=None) -> int:
         if args.cmd == "web":
             web.serve(cfg, store, args.port).serve_forever()
             return 0
+        if args.cmd == "bridge":
+            return bridge(cfg)
         log_path = LOG_PATH
         log_path.parent.mkdir(parents=True, exist_ok=True)
         if log_path.exists() and log_path.stat().st_size > 5 * 1024 * 1024:

@@ -1,6 +1,6 @@
 import time
 
-from . import cybereggs, github_lists, github_tokens, linuxdo, openrouter, rss, tokenfbi
+from . import ai_deals, cybereggs, github_lists, github_tokens, linuxdo, openrouter, rss, tokenfbi
 
 SOURCES = {
     "github_tokens": github_tokens.fetch,
@@ -9,6 +9,7 @@ SOURCES = {
     "tokenfbi": tokenfbi.fetch,
     "cybereggs": cybereggs.fetch,
     "github_lists": github_lists.fetch,
+    "ai_deals": ai_deals.fetch,
     "rss": rss.fetch,
 }
 

@@ -65,6 +65,15 @@ def _run_cycle(cfg: dict, store: Store, force_notify: bool = False) -> int:
         elif changed:
             pending_change.append(deal)
 
+    # 补推积压：库里生效中但从未推成功的条目（本轮抓到的已在上面排队，别重复）
+    seen_keys = {d.promo_key for d in deals}
+    for r in store.list_unpushed():
+        if r["promo_key"] in seen_keys:
+            continue
+        pending_new.append(Deal(source=r["source"], platform=r["platform"], title=r["title"], benefit=r["benefit"],
+                                condition=r["condition"], deadline=r["deadline"], url=r["url"],
+                                confidence=r["confidence"], kind=r.get("kind", ""), promo_key=r["promo_key"]))
+
     cleanup = cfg.get("cleanup") or {}
     stale_days = int(cleanup.get("stale_days", 3))
     keep_days = int(cleanup.get("keep_days", 5))
@@ -104,7 +113,7 @@ def _run_cycle(cfg: dict, store: Store, force_notify: bool = False) -> int:
             note = verify.check(d)
             if note:
                 d.confidence = f"{d.confidence}·{note}"
-                store.save(d, state="active", now_iso=now_iso)
+                store.set_confidence(d.promo_key, d.confidence)
     if notify.push_all(cfg, to_push, kind, now.astimezone(BJ)):
         store.mark_pushed([d.promo_key for d in to_push], now_iso)
         print(f"[done] 已推送 {len(to_push)} 条")

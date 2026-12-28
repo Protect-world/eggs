@@ -6,7 +6,7 @@ import contextlib
 import json
 import sys
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 from .. import sources
 from ..config import BJ, LOG_PATH
 from ..kinds import KINDS
+from ..models import Deal
 from ..pipeline import CYCLE_LOCK, run_cycle
 
 
@@ -127,6 +128,35 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"lines": tail_log(LOG_PATH, min(int(qs.get("lines", 200)), 2000))})
             return self._json({"error": "not found"}, 404)
         except Exception as exc:  # noqa: BLE001 单个接口异常不能拖垮服务
+            return self._json({"error": repr(exc)}, 500)
+
+    def do_POST(self):
+        """POST /api/ingest：本机桥接推送（如 linux.do 只能从本机代理抓到），条目进库后由服务器巡检补推。"""
+        url = urlsplit(self.path)
+        qs = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if not self._authorized(qs):
+            return self._json({"error": "未授权"}, 401)
+        if url.path != "/api/ingest":
+            return self._json({"error": "not found"}, 404)
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+            if n > 1024 * 1024:
+                return self._json({"error": "body 过大"}, 413)
+            items = json.loads(self.rfile.read(n))
+            if not isinstance(items, list):
+                return self._json({"error": "body 需为 JSON 数组"}, 400)
+            now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            saved = 0
+            for it in items:
+                deal = Deal(**{k: str(it.get(k) or "") for k in
+                               ("source", "platform", "title", "benefit", "condition", "deadline", "url", "confidence", "kind", "promo_key")})
+                if not deal.promo_key or not deal.url:
+                    continue
+                self.store.save(deal, state="active", now_iso=now_iso)
+                saved += 1
+            print(f"[ingest] 收到 {len(items)} 条，入库 {saved} 条（来源 {sorted({str(i.get('source')) for i in items})}）")
+            return self._json({"ok": True, "saved": saved})
+        except Exception as exc:  # noqa: BLE001
             return self._json({"error": repr(exc)}, 500)
 
     def health(self) -> dict:

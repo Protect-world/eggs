@@ -44,6 +44,7 @@ eggs-monitor/
 │       ├── cybereggs.py     赛博鸡蛋：免费 Token / API 渠道目录
 │       ├── github_lists.py  GitHub 上的免费额度清单汇总（多清单合并）
 │       ├── github_tokens.py GitHub free-ai-tokens 每日提交（Atom 源）
+│       ├── ai_deals.py      AI 优惠聚合器（GitHub Pages 每日更新的变更事件流）
 │       ├── linuxdo.py       LINUX DO 福利羊毛（Cloudflare 防护，best-effort）
 │       ├── openrouter.py    OpenRouter 免费模型池
 │       ├── rss.py           通用 RSS / Atom 订阅源
@@ -168,6 +169,7 @@ eggs-monitor/
 │       ├── cybereggs.py     CyberEggs: free token / API channel directory
 │       ├── github_lists.py  Free-quota lists on GitHub (merged across lists)
 │       ├── github_tokens.py GitHub free-ai-tokens daily commits (Atom feed)
+│       ├── ai_deals.py      AI deals aggregator (daily-updated change feed on GitHub Pages)
 │       ├── linuxdo.py       LINUX DO welfare board (Cloudflare-protected, best effort)
 │       ├── openrouter.py    OpenRouter free model pool
 │       ├── rss.py           Generic RSS / Atom feeds
