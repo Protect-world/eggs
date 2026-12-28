@@ -69,6 +69,8 @@ select:focus,input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 
 .search input{flex:1;min-width:0;height:auto;padding:0;border:0;background:none;box-shadow:none}
 .search input:focus{border:0;box-shadow:none}
 #count{font-size:12px;color:var(--muted);margin-left:auto;align-self:center}
+#pushed{font-size:12px;color:var(--muted);align-self:center;white-space:nowrap}
+#pushed b{color:var(--fg,inherit);font-weight:600}
 .sheet{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:auto;max-height:calc(100vh - 250px)}
 table{width:100%;min-width:980px;border-collapse:separate;border-spacing:0}
 th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -154,6 +156,7 @@ td.act{margin-top:8px;text-align:left}
   <div class="field"><label for="kind">类型</label><select id="kind"><option value="">全部类型</option>__KIND_OPTIONS__</select></div>
   <label class="search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="q" type="search" placeholder="搜索标题 / 平台 / 内容…"></label>
   <span id="count"></span>
+  <span id="pushed" title="按北京时间自然日统计，与每日推送额度同口径"></span>
   <button id="email-btn" class="btn" hidden>✉ 邮件配置</button>
 </div>
 <main>
@@ -209,6 +212,7 @@ async function loadHealth(){
   sel.innerHTML = '<option value="">全部来源</option>' + Object.keys(h.sources).map(n => '<option>' + esc(n) + '</option>').join('');
   sel.value = cur;
   const c = h.counts || {};
+  $('pushed').innerHTML = '今日已推送：<b>' + (h.pushed_today || 0) + '</b> 条';
   $('status').innerHTML = '上次巡检 <b>' + esc(fmt(h.last_run_at) || '-') + '</b><span class="sep"></span>生效 <b>' + (c.active||0) + '</b> · 失效 <b>' + (c.expired||0) + '</b> · 已处理 <b>' + (c.dismissed||0) + '</b>'
     + (h.running ? '<span class="sep"></span><span class="live">巡检中…</span>' : '');
   $('run').disabled = !!h.running;

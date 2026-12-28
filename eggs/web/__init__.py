@@ -6,7 +6,7 @@ import contextlib
 import json
 import sys
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -228,11 +228,16 @@ class Handler(BaseHTTPRequestHandler):
         if not running:
             CYCLE_LOCK.release()
         src_cfg = self.cfg.get("sources") or {}
+        # 今日已推送条数：与 pipeline 的每日额度同口径，按北京时间自然日
+        day_start = datetime.now(BJ).replace(hour=0, minute=0, second=0, microsecond=0)
         return {
             "sources": sources.health(),
             "configured": [n for n in sources.SOURCES if (src_cfg.get(n) or {}).get("enabled", False)],
             "disabled": sorted(n for n in (self.store.meta_get("sources_off") or "").split(",") if n),
             "counts": self.store.count_by_state(),
+            "pushed_today": self.store.pushed_between(
+                day_start.astimezone(timezone.utc).isoformat(timespec="seconds"),
+                (day_start + timedelta(days=1)).astimezone(timezone.utc).isoformat(timespec="seconds")),
             "last_run_at": self.store.meta_get("last_run_at"),
             "last_digest": self.store.meta_get("last_digest"),
             "running": running,

@@ -24,7 +24,8 @@ eggs-monitor/
 │   └── GETTING_STARTED.md   本地打开步骤 + 项目结构图 + 数据流
 ├── scripts/
 │   ├── eggsctl.vbs          Windows 一键控制：双击启动 / 重启 / 停止（无 python 命令行）
-│   └── EggsMonitor.vbs      Windows 静默启动 / 登录自启脚本
+│   ├── EggsMonitor.vbs      Windows 静默启动 / 登录自启脚本（bridge 模式下不需要）
+│   └── eggs-bridge.vbs      bridge 模式入口：由计划任务 EggsBridge 每小时调用，路径自适应
 ├── eggs/                    主程序包
 │   ├── __main__.py          `python -m eggs` 入口
 │   ├── cli.py               命令行：once / run / dump / web
@@ -52,7 +53,8 @@ eggs-monitor/
 ├── tests/                   单元测试（unittest，55+ 用例）
 └── data/                    运行时数据（自动生成，不提交）
     ├── eggs.db              SQLite 数据库
-    └── monitor.log          常驻模式日志（>5MB 轮转为 monitor.log.1）
+    ├── monitor.log          常驻模式日志（>5MB 轮转为 monitor.log.1）
+    └── bridge.log           bridge 模式日志
 ```
 
 ### 快速开始
@@ -78,6 +80,40 @@ python -m eggs run
 ```
 
 更详细的步骤（Windows / macOS / Linux、代理、自启）见 [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)。
+
+### Bridge 桥接模式（当前生产部署方式）
+
+**架构**：腾讯云服务器跑常驻 daemon，负责除 linux.do 外的全部信源采集与统一发信；本机**不跑 daemon**，只由计划任务 `EggsBridge` 每小时执行一次 `python -m eggs bridge`——走本机代理抓 linux.do，POST 到服务器的 `/api/ingest` 写入服务器库，由服务器统一推送。
+
+**为什么这么做**：
+
+- 境内服务器无法直连 linux.do（DNS 污染 + Cloudflare 真实 IP 被重置、无 IPv6），只有本机代理能抓到
+- 若本机也跑独立 daemon 巡检 linux.do，会出现两个问题：公网服务器面板看不到本机库里的新数据（数据分叉）、且两边各推一遍造成重复邮件
+- bridge 模式把本机降级为"临时采集代理"，数据最终只有一份（服务器库），推送只有一条链路（服务器）
+
+**限制**：本机只在开机时段采集，关机期间 linux.do 停采（服务器负责其余源，不受影响）。
+
+**更换电脑后的重建步骤**（代码从 GitHub 私有仓库拉取后）：
+
+```powershell
+# 1. 装 Python ≥ 3.11，并安装 curl_cffi（抓 linux.do 必需）
+python -m pip install curl_cffi
+
+# 2. 恢复配置：config.toml 不入库，从旧机器拷贝，或参照 config.example.toml 重建，
+#    重点是 [bridge] 段（服务器 url + token）和 [sources.linuxdo] enabled = true，
+#    其余 [sources.*] 全部 enabled = false（避免与服务器重复采集）
+
+# 3. 确保本机代理可用（脚本会自动探测系统代理）
+
+# 4. 重建计划任务（每小时一次，指向项目内脚本的绝对路径）
+schtasks /create /tn EggsBridge /tr 'wscript.exe "D:\eggs\scripts\eggs-bridge.vbs"' /sc hourly /mo 1
+
+# 5. 手动验证一次：应输出"[bridge] 服务器响应: {""ok"": true, ...}"
+wscript.exe "D:\eggs\scripts\eggs-bridge.vbs"
+Get-Content D:\eggs\data\bridge.log -Tail 3
+```
+
+`eggs-bridge.vbs` 已做路径自适应（项目根取脚本所在目录的上级，解释器按 `.venv → %LocalAppData%\Python\bin → PATH` 顺序查找），换盘符 / 换用户名无需改脚本，只需保证第 4 步计划任务里的路径与实际一致。
 
 ### 数据存在哪里 / 自动清理
 
@@ -149,7 +185,8 @@ eggs-monitor/
 │   └── GETTING_STARTED.md   Local setup steps + structure diagram + data flow
 ├── scripts/
 │   ├── eggsctl.vbs          Windows one-click control: double-click to start / restart / stop
-│   └── EggsMonitor.vbs      Windows silent launcher / autostart script
+│   ├── EggsMonitor.vbs      Windows silent launcher / autostart script (unused in bridge mode)
+│   └── eggs-bridge.vbs      Bridge-mode entry, invoked hourly by the EggsBridge scheduled task
 ├── eggs/                    Main package
 │   ├── __main__.py          `python -m eggs` entry
 │   ├── cli.py               Commands: once / run / dump / web
@@ -177,7 +214,8 @@ eggs-monitor/
 ├── tests/                   Unit tests (unittest, 55+ cases)
 └── data/                    Runtime data (auto-generated, not committed)
     ├── eggs.db              SQLite database
-    └── monitor.log          Daemon log (rotates to monitor.log.1 above 5 MB)
+    ├── monitor.log          Daemon log (rotates to monitor.log.1 above 5 MB)
+    └── bridge.log           Bridge-mode log
 ```
 
 ### Quick Start
@@ -203,6 +241,41 @@ python -m eggs run
 ```
 
 Step-by-step instructions (Windows / macOS / Linux, proxy, autostart) are in [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
+
+### Bridge Mode (current production setup)
+
+**Architecture**: a Tencent Cloud server runs the persistent daemon and handles every source except LINUX DO plus all notifications. The local machine runs **no daemon** — a scheduled task `EggsBridge` runs `python -m eggs bridge` once an hour: it crawls LINUX DO through the local proxy and POSTs the results to the server's `/api/ingest` endpoint, so the server database stays the single source of truth.
+
+**Why**:
+
+- A mainland-China server cannot reach LINUX DO directly (DNS pollution + Cloudflare real-IP resets + no IPv6); only the local proxy can fetch it
+- Running a separate local daemon for LINUX DO would fork the data (the public panel couldn't see local rows) and double-push emails
+- Bridge mode demotes the local machine to a temporary fetch proxy: one database (server), one push pipeline (server)
+
+**Limitation**: LINUX DO is only collected while the local machine is on; the server's other sources are unaffected.
+
+**Rebuilding on a new machine** (after cloning from the private GitHub repo):
+
+```powershell
+# 1. Python >= 3.11, plus curl_cffi (required for LINUX DO)
+python -m pip install curl_cffi
+
+# 2. Restore config: config.toml is not committed — copy it from the old machine,
+#    or rebuild from config.example.toml. Key parts: the [bridge] section (server
+#    url + token) and [sources.linuxdo] enabled = true; keep every other
+#    [sources.*] enabled = false to avoid duplicating the server's work
+
+# 3. Make sure the local proxy works (the script auto-detects system proxy)
+
+# 4. Recreate the hourly scheduled task (path must match the actual checkout)
+schtasks /create /tn EggsBridge /tr 'wscript.exe "D:\eggs\scripts\eggs-bridge.vbs"' /sc hourly /mo 1
+
+# 5. Verify once manually: expect "[bridge] 服务器响应: {""ok"": true, ...}" in the log
+wscript.exe "D:\eggs\scripts\eggs-bridge.vbs"
+Get-Content D:\eggs\data\bridge.log -Tail 3
+```
+
+`eggs-bridge.vbs` is path-adaptive (project root = parent of the scripts folder; interpreter lookup order `.venv → %LocalAppData%\Python\bin → PATH`), so a different drive letter or username requires no script edits — only the path in step 4.
 
 ### Where Data Lives / Automatic Cleanup
 
