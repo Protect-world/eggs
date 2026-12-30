@@ -21,7 +21,8 @@ eggs-monitor/
 ├── config.toml              配置：信源开关、推送通道、巡检间隔、数据清理
 ├── README.md                本文件（中英双语）
 ├── docs/
-│   └── GETTING_STARTED.md   本地打开步骤 + 项目结构图 + 数据流
+│   ├── GETTING_STARTED.md   本地打开步骤 + 项目结构图 + 数据流
+│   └── images/              面板操作示例截图
 ├── scripts/
 │   ├── eggsctl.vbs          Windows 一键控制：双击启动 / 重启 / 停止（无 python 命令行）
 │   ├── EggsMonitor.vbs      Windows 静默启动 / 登录自启脚本（bridge 模式下不需要）
@@ -115,6 +116,30 @@ Get-Content D:\eggs\data\bridge.log -Tail 3
 
 `eggs-bridge.vbs` 已做路径自适应（项目根取脚本所在目录的上级，解释器按 `.venv → %LocalAppData%\Python\bin → PATH` 顺序查找），换盘符 / 换用户名无需改脚本，只需保证第 4 步计划任务里的路径与实际一致。
 
+### 操作示例（面板截图）
+
+**① 总览**：顶部彩点 = 各信源本轮健康（绿=正常 / 黄=冷却 / 红=连续失败 / 灰=已关闭，点击可开关巡检）；状态行显示上次巡检时间与库内计数；筛选栏右侧为"今日已推送"统计（与每日额度同口径，按北京时间自然日）。
+
+![面板总览](docs/images/panel-overview.jpg)
+
+**② 筛选与搜索**：状态 / 来源 / 类型三个下拉可组合筛选，搜索框对标题、平台、正文即时过滤（300ms 防抖），右侧实时显示命中条数。
+
+![筛选搜索](docs/images/panel-filter.jpg)
+
+**③ 条目与领取操作**：每行展示类型、可信度、截止、来源与状态；"已推送"标注最近一次推送时间，未推送的会在下轮巡检补推；点"已领 / 忽略"可标记处理（清理逻辑会保留这些标记，避免源仍在列出时重复推送），已处理条目可在"已处理"页签恢复。
+
+![条目详情](docs/images/panel-rows.jpg)
+
+**常用操作速查**：
+
+| 想做什么 | 怎么做 |
+| --- | --- |
+| 手动触发一轮巡检 | 面板右上「立即巡检」按钮（bridge 模式下本机数据会推给服务器） |
+| 只看未推送的新鸡蛋 | 无需筛选——未推送条目状态列显示"未推送"，配合"生效中"页签即为待推队列 |
+| 领完 / 不想再看到某条 | 点该行「已领 / 忽略」，之后不再推送该条 |
+| 关闭某个信源 | 点顶部对应彩色 chip 即关（再点恢复），无需改配置 |
+| 查 bridge 是否正常工作 | 看 `data\bridge.log` 末尾应有"服务器响应: {"ok": true ...}" |
+
 ### 数据存在哪里 / 自动清理
 
 | 文件 | 说明 |
@@ -153,7 +178,7 @@ export EGG_SMTP_PASSWORD="你的授权码"
 
 - `promo_key`：平台 + 活动的唯一指纹（github 提交日期 / linuxdo 帖子 id / openrouter 模型 id / tokenfbi slug 等）
 - 首次出现的源只建基线不推送；之后新指纹 = 新增，已存在但 `deadline` / `benefit` / `url` 变化 = 变更（如延期、缩水）
-- 没配通道时不标记已推，留到下一轮重试；每日推送上限 `push.max_per_day`（默认 15），按北京时间自然日计
+- 没配通道时不标记已推，留到下一轮重试；每日推送上限 `push.max_per_day`（代码默认 15，当前部署设为 30），按北京时间自然日计
 - 已过截止日、付费折扣、无链接的条目直接丢弃
 - 推送前抽查链接可达性，只标注可信度，不拦截
 
@@ -182,7 +207,8 @@ eggs-monitor/
 ├── config.toml              Config: sources, push channels, schedule, cleanup
 ├── README.md                This file (Chinese / English)
 ├── docs/
-│   └── GETTING_STARTED.md   Local setup steps + structure diagram + data flow
+│   ├── GETTING_STARTED.md   Local setup steps + structure diagram + data flow
+│   └── images/              Dashboard screenshots used in this README
 ├── scripts/
 │   ├── eggsctl.vbs          Windows one-click control: double-click to start / restart / stop
 │   ├── EggsMonitor.vbs      Windows silent launcher / autostart script (unused in bridge mode)
@@ -277,6 +303,30 @@ Get-Content D:\eggs\data\bridge.log -Tail 3
 
 `eggs-bridge.vbs` is path-adaptive (project root = parent of the scripts folder; interpreter lookup order `.venv → %LocalAppData%\Python\bin → PATH`), so a different drive letter or username requires no script edits — only the path in step 4.
 
+### UI Walkthrough (screenshots)
+
+**① Overview**: the colored dots up top show each source's health this round (green = OK / amber = cooling down / red = repeated failures / grey = disabled; click a dot to toggle a source). The status line shows the last crawl time and per-state counts; the filter bar ends with a "pushed today" counter (same quota window as `push.max_per_day`, Beijing calendar day).
+
+![Dashboard overview](docs/images/panel-overview.jpg)
+
+**② Filter & search**: state / source / kind dropdowns combine, and the search box filters title, platform and body live (300 ms debounce); the hit count updates on the right.
+
+![Filtering](docs/images/panel-filter.jpg)
+
+**③ Rows & claiming**: each row shows kind, confidence, deadline, source and state; "已推送" annotates the last push time while "未推送" rows are retried next crawl. "已领 / 忽略" marks a deal as handled — cleanup keeps those marks so a still-listed source cannot re-push it; handled deals can be restored from the "已处理" tab.
+
+![Row details](docs/images/panel-rows.jpg)
+
+**Quick reference**:
+
+| Goal | How |
+| --- | --- |
+| Trigger a crawl now | "立即巡检" button (in bridge mode the results go to the server) |
+| See only unpushed deals | Active tab; the state column reads "未推送" until pushed |
+| Done with a deal / never show again | Click "已领 / 忽略" on its row |
+| Disable a source | Click its colored chip at the top (click again to re-enable) |
+| Check the bridge is healthy | Tail `data\bridge.log` — expect `服务器响应: {"ok": true ...}` |
+
 ### Where Data Lives / Automatic Cleanup
 
 | File | Description |
@@ -315,7 +365,7 @@ To test a channel, `python -m eggs once --force-notify` skips the first-run base
 
 - `promo_key`: a unique fingerprint of platform + promotion (GitHub commit date / linuxdo post id / OpenRouter model id / tokenfbi slug, …)
 - The first run of each source only builds a baseline; afterwards a new fingerprint = new deal, and a changed `deadline` / `benefit` / `url` = changed deal (extended, shrunk, …)
-- Without a channel nothing is marked as pushed, so deals are retried next round; `push.max_per_day` (default 15) is a per-calendar-day quota in Beijing time
+- Without a channel nothing is marked as pushed, so deals are retried next round; `push.max_per_day` (code default 15, current deployment uses 30) is a per-calendar-day quota in Beijing time
 - Expired, paid-discount and link-less items are dropped
 - Links are spot-checked before pushing; this only annotates confidence and never blocks a push
 
