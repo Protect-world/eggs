@@ -53,7 +53,7 @@ class VerifyPipelineTest(unittest.TestCase):
                 mock.patch.object(pipeline.notify, "push_all", return_value=True):
             pipeline.run_cycle(self.cfg, self.store)  # seed
 
-        fresh = make_deal(promo_key="fake:v1", title="新活动 送 300 万 tokens")
+        fresh = make_deal(promo_key="fake:v1", title="限量 新活动 送 300 万 tokens")  # 限量词 = 紧急，立即推
         with mock.patch.object(pipeline, "collect", return_value=[deal, fresh]), \
                 mock.patch.object(pipeline.verify, "check", return_value="链接暂不可达"), \
                 mock.patch.object(pipeline.notify, "push_all", return_value=True) as push:

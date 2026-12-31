@@ -76,8 +76,13 @@ class UnpushedBacklogTest(unittest.TestCase):
             with mock.patch.object(pipeline, "collect", return_value=[]), \
                  mock.patch.object(pipeline.notify, "push_all", side_effect=lambda c, d, k, n, alerts=None: pushed.extend(d) or True), \
                  mock.patch.object(pipeline.verify, "check", return_value=""):
-                pipeline.run_cycle({"cleanup": {"keep_days": 0}, "push": {"max_per_day": 10},
-                                    "verify": {"enabled": False}}, store)
+                cfg = {"cleanup": {"keep_days": 0}, "push": {"max_per_day": 10},
+                       "notify": {}, "verify": {"enabled": False}}
+                # 无截止日 = 非紧急：run_cycle 不立即推，积压留在待推队列
+                pipeline.run_cycle(cfg, store)
+                self.assertEqual(pushed, [])
+                # 每日日报把积压推出去
+                pipeline.send_digest(cfg, store)
             self.assertEqual([d.promo_key for d in pushed], ["linuxdo:1"])
             self.assertIsNotNone(store.get("linuxdo:1")["notified_at"])
         finally:

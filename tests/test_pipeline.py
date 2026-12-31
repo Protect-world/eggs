@@ -2,6 +2,7 @@ import json
 import sys
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -11,6 +12,11 @@ from eggs import notify, pipeline
 from eggs.models import Deal
 from eggs.rules import check_egg
 from eggs.store import Store
+
+
+def soon(days=2):
+    """距今 days 天的截止日，用于构造"紧急"条目。"""
+    return (date.today() + timedelta(days=days)).isoformat()
 
 
 def make_deal(**kw):
@@ -64,7 +70,7 @@ class CycleTest(unittest.TestCase):
             self.assertEqual(pipeline.run_cycle(self.cfg, self.store), 0)  # 同一条不重复推
             push.assert_not_called()
 
-        fresh = make_deal(promo_key="fake:promo2", title="新活动 送 500 万 tokens")
+        fresh = make_deal(promo_key="fake:promo2", title="新活动 送 500 万 tokens", deadline=soon())
         with mock.patch.object(pipeline, "collect", return_value=[deal, fresh]), \
                 mock.patch.object(pipeline.notify, "push_all", return_value=True) as push:
             self.assertEqual(pipeline.run_cycle(self.cfg, self.store), 1)
@@ -72,23 +78,64 @@ class CycleTest(unittest.TestCase):
             self.assertEqual([d.promo_key for d in pushed], ["fake:promo2"])
             self.assertIsNotNone(self.store.get("fake:promo2")["notified_at"])
 
+    def test_normal_deal_waits_for_digest(self):
+        # 默认 deadline 2027-01-31 距今较远 = 非紧急：run_cycle 不推，等日报
+        deal = make_deal()
+        fresh = make_deal(promo_key="fake:promo5", title="新活动 送 800 万 tokens")
+        with mock.patch.object(pipeline, "collect", side_effect=[[deal], [deal, fresh]]), \
+                mock.patch.object(pipeline.notify, "push_all", return_value=True) as push:
+            pipeline.run_cycle(self.cfg, self.store)  # seed
+            self.assertEqual(pipeline.run_cycle(self.cfg, self.store), 0)
+            push.assert_not_called()
+            self.assertIsNone(self.store.get("fake:promo5")["notified_at"])
+            # 日报把它推出去并标记已推
+            self.assertTrue(pipeline.send_digest(self.cfg, self.store))
+            self.assertEqual([d.promo_key for d in push.call_args[0][1]], ["fake:promo5"])
+            self.assertEqual(push.call_args[0][2], "今日羊毛日报")
+            self.assertIsNotNone(self.store.get("fake:promo5")["notified_at"])
+
+    def test_limited_quantity_is_urgent(self):
+        # 限量类即使截止日很远也立即推
+        deal = make_deal()
+        with mock.patch.object(pipeline, "collect", return_value=[deal]):
+            pipeline.run_cycle(self.cfg, self.store)  # seed
+        hot = make_deal(promo_key="fake:promo6", title="限量 500 份 免费领 API Key", deadline="2027-12-31")
+        with mock.patch.object(pipeline, "collect", return_value=[deal, hot]), \
+                mock.patch.object(pipeline.notify, "push_all", return_value=True) as push:
+            self.assertEqual(pipeline.run_cycle(self.cfg, self.store), 1)
+            self.assertEqual([d.promo_key for d in push.call_args[0][1]], ["fake:promo6"])
+
     def test_changed_benefit_triggers_change_push(self):
         deal = make_deal()
         with mock.patch.object(pipeline, "collect", return_value=[deal]), \
                 mock.patch.object(pipeline.notify, "push_all", return_value=True):
             pipeline.run_cycle(self.cfg, self.store)
 
-        changed = make_deal(benefit="新用户 500 万 tokens，延期至 2027-03-31", deadline="2027-03-31")
+        changed = make_deal(benefit="新用户 500 万 tokens，即将截止", deadline=soon(1))
         with mock.patch.object(pipeline, "collect", return_value=[changed]), \
                 mock.patch.object(pipeline.notify, "push_all", return_value=True) as push:
             self.assertEqual(pipeline.run_cycle(self.cfg, self.store), 1)
             push.assert_called_once()
 
+    def test_non_urgent_change_requeued_to_digest(self):
+        deal = make_deal(deadline=soon())  # 紧急截止日，保证基线条目先被真正推送过
+        with mock.patch.object(pipeline, "collect", return_value=[deal]), \
+                mock.patch.object(pipeline.notify, "push_all", return_value=True):
+            self.assertEqual(pipeline.run_cycle(self.cfg, self.store, force_notify=True), 1)
+        changed = make_deal(benefit="新用户 900 万 tokens，加码")  # deadline 远 = 非紧急变更
+        with mock.patch.object(pipeline, "collect", return_value=[changed]), \
+                mock.patch.object(pipeline.notify, "push_all", return_value=True) as push:
+            self.assertEqual(pipeline.run_cycle(self.cfg, self.store), 0)
+            push.assert_not_called()
+            self.assertIsNone(self.store.get("fake:promo")["notified_at"])  # 已回到待推队列
+            self.assertTrue(pipeline.send_digest(self.cfg, self.store))
+            self.assertEqual([d.promo_key for d in push.call_args[0][1]], ["fake:promo"])
+
     def test_no_channel_keeps_item_pending(self):
         deal = make_deal()
         with mock.patch.object(pipeline, "collect", return_value=[deal]):
             pipeline.run_cycle(self.cfg, self.store)  # seed
-        fresh = make_deal(promo_key="fake:promo3", title="新活动 送 300 万 tokens")
+        fresh = make_deal(promo_key="fake:promo3", title="新活动 送 300 万 tokens", deadline=soon())
         with mock.patch.object(pipeline, "collect", return_value=[fresh]):
             self.assertEqual(pipeline.run_cycle(self.cfg, self.store), 0)  # 没有通道，不记已推
             self.assertIsNone(self.store.get("fake:promo3")["notified_at"])

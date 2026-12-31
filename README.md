@@ -178,7 +178,8 @@ export EGG_SMTP_PASSWORD="你的授权码"
 
 - `promo_key`：平台 + 活动的唯一指纹（github 提交日期 / linuxdo 帖子 id / openrouter 模型 id / tokenfbi slug 等）
 - 首次出现的源只建基线不推送；之后新指纹 = 新增，已存在但 `deadline` / `benefit` / `url` 变化 = 变更（如延期、缩水）
-- 没配通道时不标记已推，留到下一轮重试；每日推送上限 `push.max_per_day`（代码默认 15，当前部署设为 30），按北京时间自然日计
+- **分级推送**：截止日 ≤ `push.urgent_days` 天（默认 3）或含"限量 / 名额 / 先到先得"等词的条目**立即推**；其余留在待推队列，等每日日报（`schedule.digest_at`）统一整理成《今日羊毛日报》发出，同一内容不再推两遍
+- 没配通道时不标记已推，留到下一轮重试；每日推送上限 `push.max_per_day`（代码默认 15，当前部署设为 30），按北京时间自然日计，立即推与日报共用额度
 - 已过截止日、付费折扣、无链接的条目直接丢弃
 - 推送前抽查链接可达性，只标注可信度，不拦截
 
@@ -365,7 +366,8 @@ To test a channel, `python -m eggs once --force-notify` skips the first-run base
 
 - `promo_key`: a unique fingerprint of platform + promotion (GitHub commit date / linuxdo post id / OpenRouter model id / tokenfbi slug, …)
 - The first run of each source only builds a baseline; afterwards a new fingerprint = new deal, and a changed `deadline` / `benefit` / `url` = changed deal (extended, shrunk, …)
-- Without a channel nothing is marked as pushed, so deals are retried next round; `push.max_per_day` (code default 15, current deployment uses 30) is a per-calendar-day quota in Beijing time
+- **Tiered push**: deals whose deadline is within `push.urgent_days` days (default 3) or whose text mentions limited quantity / quotas / first-come-first-served are pushed **immediately**; everything else waits in the queue and goes out in the morning digest ("今日羊毛日报", scheduled by `schedule.digest_at`), so no deal is announced twice
+- Without a channel nothing is marked as pushed, so deals are retried next round; `push.max_per_day` (code default 15, current deployment uses 30) is a per-calendar-day quota in Beijing time, shared by immediate pushes and the digest
 - Expired, paid-discount and link-less items are dropped
 - Links are spot-checked before pushing; this only annotates confidence and never blocks a push
 

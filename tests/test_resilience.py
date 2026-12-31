@@ -126,7 +126,7 @@ class ImpersonateFallbackTest(unittest.TestCase):
 class DigestAlertTest(unittest.TestCase):
     def test_digest_includes_source_alerts(self):
         store = mock.Mock()
-        store.recent.return_value = []
+        store.list_unpushed.return_value = []
         alert = {"name": "linuxdo", "fails": 9, "last_error": "HTTP 403", "down_hours": 30.2}
         with mock.patch.object(pipeline.sources, "unhealthy", return_value=[alert]), \
                 mock.patch.object(pipeline.notify, "push_all", return_value=True) as push:
@@ -137,7 +137,7 @@ class DigestAlertTest(unittest.TestCase):
 
     def test_digest_skips_when_nothing(self):
         store = mock.Mock()
-        store.recent.return_value = []
+        store.list_unpushed.return_value = []
         with mock.patch.object(pipeline.sources, "unhealthy", return_value=[]), \
                 mock.patch.object(pipeline.notify, "push_all") as push:
             self.assertTrue(pipeline.send_digest({"notify": {}}, store))

@@ -104,6 +104,16 @@ class Store:
             )
             self.conn.commit()
 
+    def requeue(self, keys: list[str]):
+        """非紧急的变更条目清掉 notified_at，回到待推队列，等日报统一发（pushed_count 保留）。"""
+        if not keys:
+            return
+        with self._lock:
+            self.conn.executemany(
+                "UPDATE deals SET notified_at = NULL WHERE promo_key = ?", [(k,) for k in keys]
+            )
+            self.conn.commit()
+
     def pushed_between(self, start_iso: str, end_iso: str) -> int:
         with self._lock:
             # pushed_count > 0 才算真正推送过；首次建基线的 notified_at 不该占每日额度
